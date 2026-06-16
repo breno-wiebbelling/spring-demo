@@ -1,0 +1,22 @@
+## Gradle
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+
+## IDE
+.idea/
+*.iml
+.vscode/
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Claude Code local settings
+.claude/
+
+## Secrets - never commit real R2 credentials
+src/main/resources/application.properties
+
+## Source data (large CSV, not meant for git)
+cloudflare r2/
