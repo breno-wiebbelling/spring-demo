@@ -1,7 +1,11 @@
-package com.example.healthdata.service;
+package com.example.healthdata.health.csv;
 
+import com.example.healthdata.health.HealthRecord;
+import com.example.healthdata.repository.HealthRecordRepository;
+import com.example.healthdata.health.HealthRecordMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -16,37 +20,35 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
+@RequiredArgsConstructor
 @Service
-public class R2DataService {
+public class CsvService {
 
     private final S3Client s3Client;
+    private final HealthRecordRepository repository;
 
     @Value("${r2.bucket-name}")
     private String bucketName;
 
-    @Value("${r2.object-key}")
+    @Value("${r2.object-key.csv}")
     private String objectKey;
 
-    public R2DataService(S3Client s3Client) {
-        this.s3Client = s3Client;
-    }
-
-    public String getRawCsv() {
-        try (var stream = s3Client.getObject(GetObjectRequest.builder()
-                .bucket(bucketName)
-                .key(objectKey)
-                .build())) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+    public String getRaw() {
+        log.info("Fetching raw CSV from R2 bucket '{}', key '{}'", bucketName, objectKey);
+        try (var stream = s3Client.getObject(request())) {
+            String content = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            log.info("Fetched raw CSV ({} bytes)", content.length());
+            return content;
         } catch (Exception e) {
+            log.error("Failed to fetch CSV from R2", e);
             throw new RuntimeException("Failed to fetch CSV from R2", e);
         }
     }
 
     public List<Map<String, String>> getParsedRows() {
-        try (var stream = s3Client.getObject(GetObjectRequest.builder()
-                .bucket(bucketName)
-                .key(objectKey)
-                .build());
+        log.info("Fetching and parsing CSV from R2 bucket '{}', key '{}'", bucketName, objectKey);
+        try (var stream = s3Client.getObject(request());
              var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
              var parser = CSVFormat.DEFAULT.builder()
                      .setHeader()
@@ -64,9 +66,25 @@ public class R2DataService {
                 }
                 rows.add(row);
             }
+            log.info("Parsed {} rows from CSV", rows.size());
             return rows;
         } catch (Exception e) {
+            log.error("Failed to parse CSV from R2", e);
             throw new RuntimeException("Failed to parse CSV from R2", e);
         }
+    }
+
+    public int importToDatabase() {
+        log.info("Starting CSV import from R2...");
+        List<HealthRecord> records = getParsedRows().stream()
+                .map(HealthRecordMapper::fromMap)
+                .toList();
+        repository.saveAll(records);
+        log.info("Saved {} records from CSV to database", records.size());
+        return records.size();
+    }
+
+    private GetObjectRequest request() {
+        return GetObjectRequest.builder().bucket(bucketName).key(objectKey).build();
     }
 }
