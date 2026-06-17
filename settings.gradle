@@ -1,1 +1,2 @@
 rootProject.name = 'health-data'
+include 'spark-analytics'
