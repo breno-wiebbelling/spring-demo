@@ -6,14 +6,27 @@ import org.apache.spark.sql.SparkSession;
 
 import java.sql.*;
 import java.time.LocalDateTime;
+import java.util.Properties;
 
 import static org.apache.spark.sql.functions.*;
 
 public class HealthAnalyticsJob {
 
-    private static final String JDBC_URL = "jdbc:postgresql://ep-misty-wave-acbkhlnr-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require";
-    private static final String DB_USER = "neondb_owner";
-    private static final String DB_PASSWORD = "npg_mA4cbXEzf1pP";
+    private static final Properties PROPS = loadProps();
+
+    private static Properties loadProps() {
+        Properties props = new Properties();
+        try (var stream = HealthAnalyticsJob.class.getClassLoader().getResourceAsStream("spark.properties")) {
+            props.load(stream);
+        } catch (Exception e) {
+            throw new RuntimeException("Could not load spark.properties", e);
+        }
+        return props;
+    }
+
+    private static String url()      { return PROPS.getProperty("db.url"); }
+    private static String user()     { return PROPS.getProperty("db.user"); }
+    private static String password() { return PROPS.getProperty("db.password"); }
 
     public static void main(String[] args) throws Exception {
 
@@ -29,10 +42,10 @@ public class HealthAnalyticsJob {
 
         Dataset<Row> df = spark.read()
                 .format("jdbc")
-                .option("url", JDBC_URL)
+                .option("url", url())
                 .option("dbtable", "health_record")
-                .option("user", DB_USER)
-                .option("password", DB_PASSWORD)
+                .option("user", user())
+                .option("password", password())
                 .option("driver", "org.postgresql.Driver")
                 .load();
 
@@ -113,7 +126,7 @@ public class HealthAnalyticsJob {
                 DO UPDATE SET result_json = EXCLUDED.result_json, computed_at = EXCLUDED.computed_at
                 """;
 
-        try (Connection conn = DriverManager.getConnection(JDBC_URL, DB_USER, DB_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(url(), user(), password());
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, queryName);
             ps.setString(2, json);
@@ -132,7 +145,7 @@ public class HealthAnalyticsJob {
                     computed_at TIMESTAMP NOT NULL
                 )
                 """;
-        try (Connection conn = DriverManager.getConnection(JDBC_URL, DB_USER, DB_PASSWORD);
+        try (Connection conn = DriverManager.getConnection(url(), user(), password());
              Statement stmt = conn.createStatement()) {
             stmt.execute(ddl);
         }
