@@ -46,8 +46,8 @@ public class CsvService {
         }
     }
 
-    public List<Map<String, String>> getParsedRows() {
-        log.info("Fetching and parsing CSV from R2 bucket '{}', key '{}'", bucketName, objectKey);
+    public List<Map<String, String>> getParsedRows(int start, int end) {
+        log.info("Fetching and parsing CSV from R2 bucket '{}', key '{}', rows {}-{}", bucketName, objectKey, start, end);
         try (var stream = s3Client.getObject(request());
              var reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8));
              var parser = CSVFormat.DEFAULT.builder()
@@ -58,15 +58,18 @@ public class CsvService {
 
             List<Map<String, String>> rows = new ArrayList<>();
             List<String> headers = parser.getHeaderNames();
+            int index = 0;
             for (CSVRecord record : parser) {
-                if (rows.size() >= 100) break;
+                if (index < start) { index++; continue; }
+                if (index >= end) break;
                 Map<String, String> row = new LinkedHashMap<>();
                 for (String header : headers) {
                     row.put(header, record.get(header));
                 }
                 rows.add(row);
+                index++;
             }
-            log.info("Parsed {} rows from CSV", rows.size());
+            log.info("Parsed {} rows from CSV (rows {}-{})", rows.size(), start, end);
             return rows;
         } catch (Exception e) {
             log.error("Failed to parse CSV from R2", e);
@@ -74,9 +77,9 @@ public class CsvService {
         }
     }
 
-    public int importToDatabase() {
-        log.info("Starting CSV import from R2...");
-        List<HealthRecord> records = getParsedRows().stream()
+    public int importToDatabase(int start, int end) {
+        log.info("Starting CSV import from R2 (rows {}-{})...", start, end);
+        List<HealthRecord> records = getParsedRows(start, end).stream()
                 .map(HealthRecordMapper::fromMap)
                 .toList();
         repository.saveAll(records);

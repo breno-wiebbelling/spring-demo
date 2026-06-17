@@ -18,9 +18,11 @@ public class CsvController {
     private final CsvService csvService;
 
     @GetMapping(produces = MediaType.APPLICATION_JSON_VALUE)
-    public List<Map<String, String>> getParsedRows() {
-        log.info("GET /api/csv");
-        return csvService.getParsedRows();
+    public List<Map<String, String>> getParsedRows(
+            @RequestParam(defaultValue = "0") int start,
+            @RequestParam(defaultValue = "100") int end) {
+        log.info("GET /api/csv?start={}&end={}", start, end);
+        return csvService.getParsedRows(start, end);
     }
 
     @GetMapping(value = "/raw", produces = MediaType.TEXT_PLAIN_VALUE)
@@ -30,9 +32,11 @@ public class CsvController {
     }
 
     @PostMapping("/import")
-    public ResponseEntity<Map<String, Object>> importToDatabase() {
-        log.info("POST /api/csv/import");
-        int count = csvService.importToDatabase();
+    public ResponseEntity<Map<String, Object>> importToDatabase(
+            @RequestParam(defaultValue = "0") int start,
+            @RequestParam(defaultValue = "100") int end) {
+        log.info("POST /api/csv/import?start={}&end={}", start, end);
+        int count = csvService.importToDatabase(start, end);
         return ResponseEntity.ok(Map.of("saved", count, "message", "CSV import completed successfully"));
     }
 }
